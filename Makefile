@@ -1,0 +1,32 @@
+GO ?= go
+# The tests run the kind on the engine's in-memory store with the example
+# models of the compiler module the engine requires; the taxi example
+# requires the auth module by version: make modules puts it into the module
+# cache. The models are outside this module, and go test does not recheck
+# such files when it reuses a cached result: -count=1.
+COMPILER = $$($(GO) list -m -f '{{.Dir}}' github.com/tycheg/reasonr-compiler)
+
+.PHONY: all check fmt-check vet lint test test-race modules
+
+all: check
+
+check: fmt-check vet lint test
+
+fmt-check:
+	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+
+vet:
+	$(GO) vet ./...
+
+lint:
+	staticcheck ./...
+
+test: modules
+	$(GO) test -count=1 ./...
+
+test-race: modules
+	$(GO) test -race -count=1 ./...
+
+modules:
+	$(GO) build -o bin/reasonr github.com/tycheg/reasonr-compiler/cmd/reasonr
+	cd "$(COMPILER)/examples/taxi" && $(CURDIR)/bin/reasonr mod download
